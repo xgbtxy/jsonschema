@@ -2615,6 +2615,141 @@ class TestRefResolver(TestCase):
         )
 
 
+class TestEmbeddedSubresources(TestCase):
+    def test_not_enters_embedded_subresource(self):
+        schema = {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "https://example.com/root.json",
+            "$defs": {"x": {"type": "string"}},
+            "not": {
+                "$id": "https://example.com/sub.json",
+                "$defs": {"x": {"type": "integer"}},
+                "$ref": "#/$defs/x",
+            },
+        }
+        validator = validators.Draft202012Validator(schema)
+        self.assertFalse(validator.is_valid(42))
+        self.assertTrue(validator.is_valid("hello"))
+
+    def test_if_enters_embedded_subresource(self):
+        schema = {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "https://example.com/root.json",
+            "$defs": {"x": {"type": "string"}},
+            "if": {
+                "$id": "https://example.com/sub.json",
+                "$defs": {"x": {"type": "integer"}},
+                "$ref": "#/$defs/x",
+            },
+            "then": {"minimum": 10},
+        }
+        validator = validators.Draft202012Validator(schema)
+        self.assertFalse(validator.is_valid(5))
+        self.assertTrue(validator.is_valid(15))
+        self.assertTrue(validator.is_valid("hello"))
+
+    def test_oneOf_enters_embedded_subresource_after_first_match(self):
+        schema = {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "https://example.com/root.json",
+            "$defs": {"x": {"type": "string"}},
+            "oneOf": [
+                {"type": "integer"},
+                {
+                    "$id": "https://example.com/sub.json",
+                    "$defs": {"x": {"type": "integer"}},
+                    "$ref": "#/$defs/x",
+                },
+            ],
+        }
+        validator = validators.Draft202012Validator(schema)
+        self.assertFalse(validator.is_valid(42))
+        self.assertFalse(validator.is_valid("hello"))
+
+    def test_contains_enters_embedded_subresource(self):
+        schema_202012 = {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "https://example.com/root.json",
+            "$defs": {"x": {"type": "string"}},
+            "contains": {
+                "$id": "https://example.com/sub.json",
+                "$defs": {"x": {"type": "integer"}},
+                "$ref": "#/$defs/x",
+            },
+        }
+        v202012 = validators.Draft202012Validator(schema_202012)
+        self.assertTrue(v202012.is_valid([42]))
+        self.assertFalse(v202012.is_valid(["hello"]))
+
+        schema_draft7 = {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "$id": "https://example.com/root.json",
+            "definitions": {"x": {"type": "string"}},
+            "contains": {
+                "$id": "https://example.com/sub.json",
+                "definitions": {"x": {"type": "integer"}},
+                "allOf": [{"$ref": "#/definitions/x"}],
+            },
+        }
+        v7 = validators.Draft7Validator(schema_draft7)
+        self.assertTrue(v7.is_valid([42]))
+        self.assertFalse(v7.is_valid(["hello"]))
+
+    def test_unevaluatedItems_enters_embedded_subresource(self):
+        schema = {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "https://example.com/root.json",
+            "$defs": {"x": {"type": "string"}},
+            "contains": {
+                "$id": "https://example.com/sub.json",
+                "$defs": {"x": {"type": "integer"}},
+                "$ref": "#/$defs/x",
+            },
+            "unevaluatedItems": False,
+        }
+        validator = validators.Draft202012Validator(schema)
+        self.assertTrue(validator.is_valid([42]))
+        self.assertFalse(validator.is_valid([42, "hello"]))
+
+    def test_unevaluatedProperties_enters_embedded_subresource(self):
+        schema = {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "https://example.com/root.json",
+            "$defs": {"x": {"properties": {"a": True}}},
+            "allOf": [
+                {
+                    "$id": "https://example.com/sub.json",
+                    "$defs": {"x": {"properties": {"b": True}}},
+                    "$ref": "#/$defs/x",
+                },
+            ],
+            "unevaluatedProperties": False,
+        }
+        validator = validators.Draft202012Validator(schema)
+        self.assertTrue(validator.is_valid({"b": 1}))
+        self.assertFalse(validator.is_valid({"a": 1}))
+
+    def test_unevaluatedProperties_draft201909_enters_embedded_subresource(
+        self,
+    ):
+        schema = {
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "$id": "https://example.com/root.json",
+            "$defs": {"x": {"properties": {"a": True}}},
+            "allOf": [
+                {
+                    "$id": "https://example.com/sub.json",
+                    "$defs": {"x": {"properties": {"b": True}}},
+                    "$ref": "#/$defs/x",
+                },
+            ],
+            "unevaluatedProperties": False,
+        }
+        validator = validators.Draft201909Validator(schema)
+        self.assertTrue(validator.is_valid({"b": 1}))
+        self.assertFalse(validator.is_valid({"a": 1}))
+
+
 def sorted_errors(errors):
     def key(error):
         return (

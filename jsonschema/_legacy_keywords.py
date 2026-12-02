@@ -233,7 +233,7 @@ def contains_draft6_draft7(validator, contains, instance, schema):
         return
 
     if not any(
-        validator.evolve(schema=contains).is_valid(element)
+        _utils.is_valid(validator.descend(element, contains))
         for element in instance
     ):
         yield ValidationError(
@@ -297,21 +297,21 @@ def find_evaluated_item_indexes_by_schema(validator, instance, schema):
         evaluated_indexes += list(range(len(schema["items"])))
 
     if "if" in schema:
-        if validator.evolve(schema=schema["if"]).is_valid(instance):
+        if _utils.is_valid(validator.descend(instance, schema["if"])):
             evaluated_indexes += find_evaluated_item_indexes_by_schema(
-                validator,
+                _utils._in_subresource(validator, schema["if"]),
                 instance,
                 schema["if"],
             )
             if "then" in schema:
                 evaluated_indexes += find_evaluated_item_indexes_by_schema(
-                    validator,
+                    _utils._in_subresource(validator, schema["then"]),
                     instance,
                     schema["then"],
                 )
         elif "else" in schema:
             evaluated_indexes += find_evaluated_item_indexes_by_schema(
-                validator,
+                _utils._in_subresource(validator, schema["else"]),
                 instance,
                 schema["else"],
             )
@@ -319,7 +319,7 @@ def find_evaluated_item_indexes_by_schema(validator, instance, schema):
     for keyword in ["contains", "unevaluatedItems"]:
         if keyword in schema:
             for k, v in enumerate(instance):
-                if validator.evolve(schema=schema[keyword]).is_valid(v):
+                if _utils.is_valid(validator.descend(v, schema[keyword])):
                     evaluated_indexes.append(k)
 
     for keyword in ["allOf", "oneOf", "anyOf"]:
@@ -328,7 +328,7 @@ def find_evaluated_item_indexes_by_schema(validator, instance, schema):
                 errs = next(validator.descend(instance, subschema), None)
                 if errs is None:
                     evaluated_indexes += find_evaluated_item_indexes_by_schema(
-                        validator,
+                        _utils._in_subresource(validator, subschema),
                         instance,
                         subschema,
                     )
@@ -410,7 +410,7 @@ def find_evaluated_property_keys_by_schema(validator, instance, schema):
             if property not in instance:
                 continue
             evaluated_keys += find_evaluated_property_keys_by_schema(
-                validator,
+                _utils._in_subresource(validator, subschema),
                 instance,
                 subschema,
             )
@@ -421,27 +421,27 @@ def find_evaluated_property_keys_by_schema(validator, instance, schema):
                 errs = next(validator.descend(instance, subschema), None)
                 if errs is None:
                     evaluated_keys += find_evaluated_property_keys_by_schema(
-                        validator,
+                        _utils._in_subresource(validator, subschema),
                         instance,
                         subschema,
                     )
 
     if "if" in schema:
-        if validator.evolve(schema=schema["if"]).is_valid(instance):
+        if _utils.is_valid(validator.descend(instance, schema["if"])):
             evaluated_keys += find_evaluated_property_keys_by_schema(
-                validator,
+                _utils._in_subresource(validator, schema["if"]),
                 instance,
                 schema["if"],
             )
             if "then" in schema:
                 evaluated_keys += find_evaluated_property_keys_by_schema(
-                    validator,
+                    _utils._in_subresource(validator, schema["then"]),
                     instance,
                     schema["then"],
                 )
         elif "else" in schema:
             evaluated_keys += find_evaluated_property_keys_by_schema(
-                validator,
+                _utils._in_subresource(validator, schema["else"]),
                 instance,
                 schema["else"],
             )

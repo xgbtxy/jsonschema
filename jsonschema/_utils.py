@@ -282,21 +282,21 @@ def find_evaluated_item_indexes_by_schema(validator, instance, schema):
         evaluated_indexes += list(range(len(schema["prefixItems"])))
 
     if "if" in schema:
-        if validator.evolve(schema=schema["if"]).is_valid(instance):
+        if is_valid(validator.descend(instance, schema["if"])):
             evaluated_indexes += find_evaluated_item_indexes_by_schema(
-                validator,
+                _in_subresource(validator, schema["if"]),
                 instance,
                 schema["if"],
             )
             if "then" in schema:
                 evaluated_indexes += find_evaluated_item_indexes_by_schema(
-                    validator,
+                    _in_subresource(validator, schema["then"]),
                     instance,
                     schema["then"],
                 )
         elif "else" in schema:
             evaluated_indexes += find_evaluated_item_indexes_by_schema(
-                validator,
+                _in_subresource(validator, schema["else"]),
                 instance,
                 schema["else"],
             )
@@ -304,7 +304,7 @@ def find_evaluated_item_indexes_by_schema(validator, instance, schema):
     for keyword in ["contains", "unevaluatedItems"]:
         if keyword in schema:
             for k, v in enumerate(instance):
-                if validator.evolve(schema=schema[keyword]).is_valid(v):
+                if is_valid(validator.descend(v, schema[keyword])):
                     evaluated_indexes.append(k)
 
     for keyword in ["allOf", "oneOf", "anyOf"]:
@@ -313,7 +313,7 @@ def find_evaluated_item_indexes_by_schema(validator, instance, schema):
                 errs = next(validator.descend(instance, subschema), None)
                 if errs is None:
                     evaluated_indexes += find_evaluated_item_indexes_by_schema(
-                        validator,
+                        _in_subresource(validator, subschema),
                         instance,
                         subschema,
                     )
@@ -385,7 +385,7 @@ def find_evaluated_property_keys_by_schema(validator, instance, schema):
             if property not in instance:
                 continue
             evaluated_keys += find_evaluated_property_keys_by_schema(
-                validator,
+                _in_subresource(validator, subschema),
                 instance,
                 subschema,
             )
@@ -395,32 +395,52 @@ def find_evaluated_property_keys_by_schema(validator, instance, schema):
             if not is_valid(validator.descend(instance, subschema)):
                 continue
             evaluated_keys += find_evaluated_property_keys_by_schema(
-                validator,
+                _in_subresource(validator, subschema),
                 instance,
                 subschema,
             )
 
     if "if" in schema:
-        if validator.evolve(schema=schema["if"]).is_valid(instance):
+        if is_valid(validator.descend(instance, schema["if"])):
             evaluated_keys += find_evaluated_property_keys_by_schema(
-                validator,
+                _in_subresource(validator, schema["if"]),
                 instance,
                 schema["if"],
             )
             if "then" in schema:
                 evaluated_keys += find_evaluated_property_keys_by_schema(
-                    validator,
+                    _in_subresource(validator, schema["then"]),
                     instance,
                     schema["then"],
                 )
         elif "else" in schema:
             evaluated_keys += find_evaluated_property_keys_by_schema(
-                validator,
+                _in_subresource(validator, schema["else"]),
                 instance,
                 schema["else"],
             )
 
     return evaluated_keys
+
+
+def _in_subresource(validator, schema):
+    """
+    Enter an embedded subresource when descending into a subschema.
+    """
+    if validator._ref_resolver is not None or validator.is_type(
+        schema,
+        "boolean",
+    ):
+        return validator
+    specification = getattr(validator, "_SPECIFICATION", None)
+    if specification is None:
+        return validator
+    resolver = validator._resolver.in_subresource(
+        specification.create_resource(schema),
+    )
+    if resolver is validator._resolver:
+        return validator
+    return validator.evolve(schema=schema, _resolver=resolver)
 
 
 def is_valid(errs_it):

@@ -8,6 +8,7 @@ from jsonschema._utils import (
     find_additional_properties,
     find_evaluated_item_indexes_by_schema,
     find_evaluated_property_keys_by_schema,
+    is_valid,
     uniq,
 )
 from jsonschema.exceptions import FormatError, ValidationError
@@ -98,10 +99,8 @@ def contains(validator, contains, instance, schema):
     min_contains = schema.get("minContains", 1)
     max_contains = schema.get("maxContains", len(instance))
 
-    contains_validator = validator.evolve(schema=contains)
-
     for each in instance:
-        if contains_validator.is_valid(each):
+        if is_valid(validator.descend(each, contains)):
             matches += 1
             if matches > max_contains:
                 yield ValidationError(
@@ -367,7 +366,7 @@ def oneOf(validator, oneOf, instance, schema):
     more_valid = [
         each
         for _, each in subschemas
-        if validator.evolve(schema=each).is_valid(instance)
+        if is_valid(validator.descend(instance, each))
     ]
     if more_valid:
         more_valid.append(first_valid)
@@ -376,13 +375,13 @@ def oneOf(validator, oneOf, instance, schema):
 
 
 def not_(validator, not_schema, instance, schema):
-    if validator.evolve(schema=not_schema).is_valid(instance):
+    if is_valid(validator.descend(instance, not_schema)):
         message = f"{instance!r} should not be valid under {not_schema!r}"
         yield ValidationError(message)
 
 
 def if_(validator, if_schema, instance, schema):
-    if validator.evolve(schema=if_schema).is_valid(instance):
+    if is_valid(validator.descend(instance, if_schema)):
         if "then" in schema:
             then = schema["then"]
             yield from validator.descend(instance, then, schema_path="then")
